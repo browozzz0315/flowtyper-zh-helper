@@ -1,0 +1,52 @@
+# 檢查遊戲有沒有改版、翻譯有沒有缺。只檢查，不會修改任何檔案。
+# 每日排程和手動執行：結果記到 issue（標籤 game-update）；推到 develop 或對 main 開 PR：只顯示結果。
+# 注意：GitHub 的排程只會用預設分支（main）上的版本。
+name: 遊戲改版檢查
+on:
+  schedule:
+    - cron: "17 22 * * *" # 台灣時間早上 6:17
+  workflow_dispatch:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: check-game-${{ github.ref }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock --ignore-scripts acorn@8.15.0 playwright@1.66.1
+      - run: npx playwright install --with-deps chromium
+      - name: 比對道具、選單和版面
+        id: game
+        shell: bash
+        run: code=0; node check/check-game.js --out report-game.md || code=$?; echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: 實際開啟遊戲
+        id: smoke
+        shell: bash
+        run: code=0; node check/smoke.js --out report-smoke.md || code=$?; echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: 更新 issue
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node check/issue.js ${{ steps.game.outputs.code }} ${{ steps.smoke.outputs.code }}
+      - name: 有問題就標紅
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: test "${{ steps.game.outputs.code }}${{ steps.smoke.outputs.code }}" = "00"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot
+          path: smoke.png
+          if-no-files-found: ignore
+          retention-days: 14
