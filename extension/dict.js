@@ -1133,3 +1133,51 @@ FT_CARD_PARTS.unshift(
   [/^Starter(?: ·)? Type this word correctly to give another (\w+) word \+(\d+) base points\./, "酵母：打對這個字，另一個$1字的基本價 +$2"],
   [/^Inked(?: ·)? Type this word cleanly twice to spread Premium at the end of the day\./, "沾墨：無錯打完 2 次，當天結束時把 Premium 傳出去"]
 );
+
+// ---------- 單字卡上的強化縮圖：代號 → [縮圖, 英文, 中文, 一句說明] ----------
+const FT_MARKS = {
+  pin: ["↥", "Priority order", "固定開場", "每天照順序最先出現"],
+  favor: ["×N", "Frequency", "出現率", "N 越大越常抽到，3 以上會重複出現"],
+  premium: ["◆", "Premium", "Premium", "基本價 +80"],
+  worn: ["+20", "Well Worn", "越用越強", "每次無錯打完，基本價 +20"],
+  boldface: ["×", "Boldface", "粗體", "這個字打對時 +1.50×"],
+  inkwell: ["×↑", "Inkwell", "墨水瓶", "每次無錯打完，當天後面的字倍率都提高"],
+  bridge: ["⇉", "Compound Word", "複合字", "每次無錯打完，連擊算 2 下"],
+  link: ["↔", "Linked words", "綁定單字", "照順序連在一起出現"],
+  shortcut: ["⌁", "Shortcut", "縮寫", "打短拼法也拿整個字的錢"],
+  convert: ["◇", "Change industry", "換過行業", "算在新的行業裡"],
+  assigned: ["§", "Assigned Reading", "指定閱讀", "每天第一個指定標記落在這個字"],
+  starter: ["♨", "Starter", "酵頭", "打對時讓另一個餐館字基本價 +10"],
+  rooted: ["❧", "Rooted", "生根", "每天一次傳給下一個字"],
+  contagious: ["✣", "Inked", "染墨", "無錯打兩次，當天結束把 Premium 傳出去"],
+  imprint: ["✧", "Imprint", "壓印", "每天一次，帶有活墨字的效果"],
+  fusion: ["✦", "Fusion", "融合", "同時觸發兩個活墨字的效果"],
+  split: ["⑂", "Split", "分裂", "每次洗牌多出現一次"],
+  summon: ["↗", "Summon", "召喚", "每天第一次行業連打時被叫到前面"],
+  recurrence: ["↻", "Recurrence", "重現", "打對後三個字內再出現一次"],
+  ink: ["彩色", "Living Ink", "活墨字", "有特殊效果"]
+};
+// 滑過單字卡時的提示補齊
+{
+  const end = "(?=\\d+ (?:typos?|shown|letters)|-?\\d+ Living Ink base|$)", re = (t) => new RegExp("^" + t + end);
+  FT_CARD_PARTS.unshift(
+    [/^(?:·\s*)?(\d+)× word weight doubled by (Diners|Growers|Parks|Home goods|Arts|Transit|Games|Telegraph)/, "（單字本身 $1×，$2行業再加倍）"],
+    [/^Well Worn(?: ·)? \+(\d+) base, grows by (\d+) each day/, "越用越強：目前 +$1，每天再 +$2"],
+    [/^Inkwell(?: ·)? First clean copy adds \+?([\d.]+)× mult for the rest of the day/i, "墨水瓶：當天第一次無錯打完，之後的字都 +$1×"],
+    [/^(\d+) edits?(?!\w)/, "用了 $1 個強化"], [/^From ([A-Z][\w’&-]*(?: [A-Z&][\w’-]*)*)/, "來自單字包 $1"],
+    [/^(\d+) letters × (\d+)/, "基本價：$1 個字母 × $2"], [/^(-?\d+) Living Ink base/, "基本價：活墨字 $1"],
+    [/^([+−-]\d+) Living Ink/, "活墨字 $1"], [/^([+−-]\d+) Overqualified/, "Overqualified $1"], [/^([+−-]\d+) Premium/, "Premium $1"], [/^([+−-]\d+) Well Worn/, "越用越強 $1"],
+    [re("Imprint Once per day, also trigger ([a-z]+)\\. .+?"), "壓印：每天一次，同時觸發 $1 的效果"],
+    [re("Fusion Also trigger ([a-z]+)\\. .+?"), "融合：同時觸發 $1 的效果"],
+    [re("Split .+?"), "分裂：每次洗牌多出現一次"], [re("Summon .+?"), "召喚：每天第一次行業連打時被叫到前面"], [re("Recurrence .+?"), "重現：每天一次，打對後三個字內再出現"]
+  );
+}
+// 2026-12-31 改版：越用越強、複合字、墨水瓶從「每天第一次」改成每次無錯打完都算
+FT_CARD_PARTS.unshift(
+  [/^Well Worn(?: ·)? \+(\d+) base(?: so far)?, grows by (\d+) per clean copy/, "越用越強：目前 +$1，每次無錯打完再 +$2"],
+  [/^Inkwell(?: ·)? Each clean copy adds \+?([\d.]+)× mult for the rest of the day/i, "墨水瓶：每次無錯打完，當天之後的字都 +$1×"],
+  [/^Compound Word(?: ·)? Each clean copy adds (\d+) to your streak/i, "複合字：每次無錯打完，連擊算 $1 下"]
+);
+FT_DICT["well worn"][1] = "選定的字每次無錯打完，基本價就 +20，整場累積。";
+FT_DICT["compound word"][1] = "選定的字每次無錯打完，連擊算 2 下。";
+FT_DICT["inkwell"][1] = "選一個字，每次無錯打完，當天之後的字都 +0.20×。越早出現越賺。";
