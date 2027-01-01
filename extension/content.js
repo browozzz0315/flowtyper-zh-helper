@@ -57,46 +57,21 @@
     return cards;
   }
 
-  // 把字庫裡強化過的字整理成一行一個。有勾 Details 讀完整文字，沒勾就讀小圖示
-  const shortcuts = new Map();
   // 每段文字之間都補空白，避免「spare+50」這樣黏在一起
   function spaced(el) {
     const out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) out.push(w.currentNode.data);
     return clean(out.join(" "));
   }
-  function readWords(dialog) {
-    const rows = [];
-    for (const b of dialog.querySelectorAll("button")) {
-      const text = spaced(b), label = clean(b.getAttribute("aria-label"));
-      const m = text.match(/^([a-z]+) (.*)$/);
-      if (!m || !visible(b)) continue;
-      const [, word, rest] = m;
-      const base = +(label.match(/\$?(\d+) base (?:points|price)/)?.[1] || Math.max(0, ...[...rest.matchAll(/(?:^| )\+?\$?(\d+)(?= |$)/g)].map((x) => +x[1])));
-      if (!base) continue;
-      const weight = +(label.match(/(\d+) times draw weight/)?.[1] || rest.match(/(\d+)× draw/)?.[1] || rest.match(/×(\d+)/)?.[1] || 1);
-      const cut = rest.match(/Type (\S+) for the full value/)?.[1];
-      if (cut) shortcuts.set(word, cut);
-      const has = (re) => re.test(rest), tags = [];
-      if (weight > 1) tags.push(`出現率 ×${weight}`);
-      if (has(/◆|Premium/)) tags.push("◆ Premium");
-      if (has(/⌁|~|Shortcut/)) tags.push(shortcuts.has(word) ? `縮寫 ${shortcuts.get(word)}` : "縮寫");
-      if (has(/⇉|Compound Word/)) tags.push("連擊算 2 下");
-      if (has(/ \+20(?= |$)|Well Worn/) && !(base === 20 && !has(/Well Worn/))) tags.push("越用越強");
-      if (has(/§|Assigned Reading/)) {
-        const mod = rest.match(/First available (.+?) slot/)?.[1];
-        tags.push(mod ? `固定${FT_LOOKUP(mod)?.[0] || mod}` : "指定閱讀");
-      }
-      if (has(/↥|Pinned opener/)) tags.push("固定開場");
-      if (has(/↔|Linked words/)) tags.push("綁定");
-      if (has(/◇|Family suit/)) tags.push("換過行業");
-      // echo、bloom、graft 也是一般單字，要看到 Prismatic 才算密室單字
-      const prism = Object.hasOwn(FT_ROOM, word) && (has(/Prismatic|Living Ink/) || !/^(echo|bloom|graft)$/.test(word));
-      if (!tags.length && !prism) continue;
-      const keys = tags.some((t) => t.startsWith("縮寫 ")) ? shortcuts.get(word).length : word.length;
-      rows.push({ word, base, weight, tags, prism, keys, rank: base * weight });
+  // 單字卡上的強化縮圖：只列畫面上看得到的，每種一次。class 是 effect-pin 這種固定代號
+  function readMarks(dialog) {
+    const on = new Set();
+    for (const n of dialog.querySelectorAll(".word-effect")) {
+      const k = [...n.classList].map((c) => c.match(/^effect-(\w+)$/)?.[1]).find(Boolean);
+      if (k && n.getClientRects().length) on.add(k); // 遊戲把縮圖標成 aria-hidden，不能用 visible()
     }
-    return rows.sort((a, b) => b.rank - a.rank);
+    if ([...dialog.querySelectorAll(".foot-bank-pearl")].some(visible)) on.add("ink");
+    return Object.keys(FT_MARKS).filter((k) => on.has(k));
   }
 
   // 找不到 dialog 標記時，改用已知標題定位
@@ -107,14 +82,6 @@
     let n = h?.parentElement;
     while (n && n !== document.body && !readCards(n).length) n = n.parentElement;
     return n && n !== document.body ? n : null;
-  }
-
-  // 滑過的虛線字會留在面板上（最近 3 個），換一批卡片才清掉
-  let tips = [], tipsKey = "";
-  function keepTips(t, key) {
-    if (key !== tipsKey) { tips = []; tipsKey = key; }
-    if (t && t.name) tips = [t, ...tips.filter((x) => x.name !== t.name)].slice(0, 3);
-    return tips;
   }
 
   // 標題可能黏著計數（0 / 2）或圖示字（Aa），去掉後再查字典
@@ -168,6 +135,24 @@
     return { title: "Night Market", items };
   }
 
+  // 滑鼠目前在哪張單字卡上（只記位置，不影響遊戲）
+  let overCard = null;
+  document.addEventListener("pointerover", (e) => { overCard = e.target.closest?.(".bank-card") || null; }, { capture: true, passive: true });
+  // 打字時滑鼠剛好停在 augment 上不算，動了滑鼠才算
+  let moveAt = 0, keyAt = -1;
+  document.addEventListener("pointermove", (e) => { if (e.movementX || e.movementY) moveAt = performance.now(); }, { capture: true, passive: true });
+  document.addEventListener("keydown", (e) => { if (e.key !== "Shift" && e.target.id === "typing") keyAt = performance.now(); }, { capture: true, passive: true });
+  // 下方已裝備的 augment：滑過時遊戲會展開說明小卡（不是 tooltip），收起來就不顯示
+  function readPill() {
+    const pill = moveAt > keyAt && document.querySelector("#augmentShelf .pill-wrap.expanded");
+    if (!pill || !visible(pill.querySelector(".pill-panel"))) return null;
+    const details = pill.classList.contains("compare-details");
+    const text = pill.querySelector(details ? ".augment-exact" : ".augment-brief")?.cloneNode(true);
+    text?.querySelector(".augment-example")?.remove();
+    const desc = clean(text?.textContent), name = clean(pill.querySelector(".pill-name")?.textContent);
+    return name && desc ? { name, desc, details, card: true, tip: true } : null;
+  }
+
   function readScreen() {
     dialogEl = null;
     const tip = [...document.querySelectorAll('[role="tooltip"]')].find(visible);
@@ -177,7 +162,11 @@
       const name = textOf(tip.querySelector("strong"));
       const all = textOf(tip);
       tipItem = { name, desc: clean(name && all.startsWith(name) ? all.slice(name.length) : all), tip: true };
+      // 活墨字的提示只有效果、沒寫是哪個字，從滑到的單字卡補上
+      const ink = !name && [overCard, document.activeElement].find((n) => n?.isConnected && n.matches(".foot-bank-pearl"))?.dataset.word;
+      if (ink && Object.hasOwn(FT_ROOM, ink)) Object.assign(tipItem, { name: ink, room: true, full: true });
     }
+    else tipItem = readPill();
     const badges = readBadges();
     if (badges) return badges;
     const dialog = [...document.querySelectorAll('[role="dialog"], dialog[open]')].filter(visible).pop() || byHeading();
@@ -185,8 +174,8 @@
     if (dialog) {
       const title = headingOf(dialog.querySelector("h1, h2, h3"));
       const cards = readCards(dialog);
-      // 機器標題會隨滑鼠變成「Pick 1 of 3 …」，還是同一個畫面
-      items.push(...keepTips(tipItem, title.replace(/^Pick 1 of .*/i, "One machine per night") + "|" + cards.map((c) => c.name).join("|")));
+      // 滑過才有的說明，只在滑過時顯示
+      if (tipItem) items.push(tipItem);
       // 老闆 Cobb 的提示
       const talk = [...document.querySelectorAll(".bench-lesson, #tourCard")].find((x) => x !== dialog && !x.contains(dialog) && visible(x));
       const says = talk?.querySelector("strong, h2, h3");
@@ -195,7 +184,7 @@
         if (body) items.unshift({ name: clean(says.textContent), desc: body });
       }
       if (/^(Word bank|(Product )?Catalogue\b.*)$/i.test(title)) {
-        return { title, words: readWords(dialog), items: items.concat(FT_BANK.map(([name, note]) => ({ name, desc: "", note }))) };
+        return { title, marks: readMarks(dialog), items: items.concat(FT_BANK.map(([name, note]) => ({ name, desc: "", note, help: true }))) };
       }
       const details = detailsOn(dialog);
       for (const c of cards) { c.details = details; if (/^(Edit|Arrange|Boost) Words$/i.test(c.name)) { c.desc = ""; c.full = true; } if (/^Sell an augment$/i.test(title)) c.desc = ""; }
@@ -212,15 +201,24 @@
       const ps = [...dialog.querySelectorAll("p")].filter(visible).map(textOf).filter(Boolean);
       const daily = Object.hasOwn(FT_DAILY, FT_NORM(title));
       items.push({ name: title, desc: ps.join(" "), full: daily || /^(How to play|Settings|Contract (lost|won|kept)|Welcome back!)$/i.test(title) });
+      // 選單：照畫面上真的有的按鈕列，「回到哪裡」會隨進來的畫面改變
+      if (/^(Run menu|Paused|Before the shift)$/i.test(title)) {
+        const keys = [...dialog.querySelectorAll(".sheet-actions button")].filter(visible).map((b) => {
+          const t = b.cloneNode(true); t.querySelectorAll("kbd").forEach((k) => k.remove());
+          const en = clean(t.textContent).replace(/^[^A-Za-z]+/, ""), zh = FT_MENU[FT_NORM(en)];
+          return zh && en + "：" + zh;
+        }).filter(Boolean);
+        const known = FT_LOOKUP(title);
+        if (keys.length && known) Object.assign(items.at(-1), { badge: true, deck: [known[0], ""], note: known[1].split("\n").filter((x) => !x.includes("：")).concat(keys).join("\n") });
+      }
       // 訪客說的話
       const quote = ownTexts(dialog).map((t) => FT_QUOTE[FT_NORM(t.replace(/^“|”$/g, "")).replace(/\.$/, "")]).find(Boolean);
       if (quote) items.push({ name: "", desc: "", note: "「" + quote.replace(/。$/, "") + "」" });
       if (daily) items.push({ name: FT_DAILY_NOTE[0], desc: "", note: FT_DAILY_NOTE[1] });
       // 挑單字畫面：有排序選單
-      if (dialog.querySelector("select")) items.push(...FT_PICK.map(([name, note]) => ({ name, desc: "", note })));
-      return { title: "", items, words: dialog.querySelector("select") ? readWords(dialog) : [] };
+      if (dialog.querySelector("select")) items.push(...FT_PICK.map(([name, note]) => ({ name, desc: "", note, help: true })));
+      return { title: "", items, marks: dialog.querySelector("select") ? readMarks(dialog) : null };
     }
-    tips = []; tipsKey = "";
     if (tipItem) items.push(tipItem);
     // 用完命時的復活機會
     const again = [...document.querySelectorAll('input[aria-label^="Type "]')].find((x) => visible(x) && /to retry/.test(x.getAttribute("aria-label")));
@@ -230,10 +228,16 @@
     }
     // 圖鑑：說明選中的那個活墨字
     const plate = [...document.querySelectorAll("main article h2")].find(visible);
-    if (plate && Object.hasOwn(FT_ROOM, FT_NORM(textOf(plate)))) {
-      const art = plate.closest("article"), box = art.parentElement;
-      dialogEl = box;
-      return { title: "", items: [{ name: textOf(plate), desc: textOf(art.querySelector("p")), room: true, full: true }] };
+    if (plate) {
+      const art = plate.closest("article"), name = textOf(plate), desc = textOf(art.querySelector("p")), from = textOf(art.querySelector("small"));
+      const filed = Object.hasOwn(FT_ROOM, FT_NORM(name)), title = FT_PLATE_TITLE[FT_NORM(name)], note = FT_PLATE_TEXT(from) || "";
+      if (filed || title) {
+        dialogEl = art.parentElement;
+        if (filed) return { title: "", items: [{ name, desc, note, badge: true, deck: FT_LOOKUP(name, true, desc), full: true }] };
+        // 還沒收錄：只翻畫面上的提示，不說是哪個字
+        const zh = FT_PLATE_TEXT(desc);
+        return { title: "", items: [{ name, desc, badge: true, deck: zh && [title, zh], note, full: !!zh }] };
+      }
     }
     // 選打字機型號
     const model = [...document.querySelectorAll("h2")].find((h) => /^Choose your Flow Typer model$/.test(clean(h.textContent)) && visible(h));
@@ -260,7 +264,7 @@
       return { title: "Starting deck", items };
     }
     const market = readMarket();
-    if (market) return market;
+    if (market) { if (tipItem?.card) market.items.unshift(tipItem); return market; }
     const secret = [...document.querySelectorAll("h2")].find((h) => clean(h.textContent) .match(/^(Secret room|Night Market)$/));
     const box = secret && (secret.closest('section, [role="region"]') || secret.parentElement);
     // 看得到商店裡的按鈕，才算真的在密室
@@ -691,9 +695,10 @@
     .m{white-space:pre-line;margin-top:3px;color:var(--green)}.o{margin-top:3px;color:var(--soft);font-size:.86em}
     .h .v{flex:none;font-size:.76em;font-weight:400;color:#c3c7dd}
     .w{padding:8px 12px;background:#ffd9a8;color:#5a2a00}
+    .k{display:flex;gap:7px;align-items:baseline;padding:2px 0}.ki{flex:none;min-width:26px;text-align:center;font:700 .86em/1.5 Consolas,monospace;color:var(--blue);background:#fff9e8;border:1px solid var(--line);border-radius:4px}
+    .kn{font-weight:700}.kt{font-size:.86em;color:#474338}.tip{background:#fff9e8;border-bottom:2px solid var(--gold)}
     .w1{padding:5px 0;border-top:1px dashed var(--line)}.n + .w1{border-top:0}
-    .w2{display:flex;justify-content:space-between;gap:8px;font-family:Consolas,monospace}.wb{color:var(--blue);font-weight:700}
-    .px{color:var(--violet)}.wt{font-size:.88em;color:#474338}.wp{font-size:.88em;color:var(--violet)}
+    .wb{color:var(--blue);font-weight:700}.wt{font-size:.88em;color:#474338}
     .r{cursor:pointer}.r:hover{background:#fff9e8}.r .t{margin-top:4px;color:#3a3a45}
     .t{white-space:pre-line;font-size:.94em}
     .f{padding:9px 12px;border-top:1px solid var(--line);font-size:.86em;color:var(--soft);background:var(--paper)}
@@ -722,7 +727,7 @@
     rule.style.top = (fits ? b.top + (b.height - h) / 2 : Math.max(4, b.top - h - 6)) + "px";
   }
   let showLog = false, openRun = 0, helpOpen = false;
-  let dragging = false, moved = false, collapsed = false, last = "", screen = null, shown = "";
+  let dragging = false, moved = false, collapsed = false, last = "", baseKey = "", screen = null, shown = "", tipShown = "";
 
   // 收集字典沒有的項目，之後可一次複製出來補翻譯
   const missing = new Map();
@@ -744,14 +749,14 @@
   function openLog() { showLog = true; openRun = 0; draw(); layout(); panel.scrollTop = 0; }
   function drawLog() {
     const all = current ? [{ ...current, time: current.seen, live: true }, ...runs] : runs;
-    const sig = "log" + JSON.stringify([all, openRun, copied]);
+    const sig = "log" + JSON.stringify([all, openRun, copied, moved]);
     if (sig === last) return;
     last = sig;
     panel.hidden = false; chip.hidden = logBtn.hidden = true;
     panel.classList.remove("c");
     const head = el("h", ""), close = el("", "關閉", "button");
     close.onclick = () => { showLog = false; draw(); layout(); };
-    head.append(el("", `戰績紀錄（${runs.length}）`, "span"), el("v", "v" + VERSION, "span"), close);
+    head.append(el("", `戰績紀錄（${runs.length}）`, "span"), ...(moved ? [homeButton()] : [el("v", "v" + VERSION, "span")]), close);
     const out = [head];
     if (!all.length) out.push(el("i", "還沒有紀錄。之後每過一回合、每打完一場都會自動存下來，最多留 " + MAX_RUNS + " 場。"));
     all.forEach((x, i) => {
@@ -776,7 +781,10 @@
     if (showLog) return drawLog();
     const rows = (screen?.items || []).map((it) => ({ ...it, d: it.badge ? it.deck : it.note ? null : it.deck || FT_LOOKUP(it.name, it.room, it.desc), zh: it.full ? null : FT_TRANSLATE(it.name, it.desc, it.details), mt: translate(it.desc) }));
     collect(rows);
-    const sig = JSON.stringify([screen?.title, rows, trState, progress, collapsed, missing.size, copied, connected(), screen?.words, screen?.badges, helpOpen]);
+    // 滑過的說明不算進版面大小，面板才不會跟著滑鼠跳來跳去；畫面上只有它時就當一般內容
+    const hover = rows.length > 1 || screen?.marks ? rows.find((r) => r.tip) : null;
+    baseKey = JSON.stringify([screen?.title, rows.filter((r) => r !== hover), trState, progress, collapsed, missing.size, copied, connected(), screen?.marks, screen?.badges, helpOpen, moved]);
+    const sig = baseKey + JSON.stringify(hover || "");
     if (sig === last) return;
     last = sig;
     panel.hidden = !screen;
@@ -784,47 +792,48 @@
     if (!screen) return;
     panel.classList.toggle("c", collapsed);
     const t = screen.badges ? ["徽章（成就）"] : FT_LOOKUP(screen.title || "");
-    const head = el("h", ""); head.title = "拖曳可移動，點兩下回到原位";
+    const head = el("h", ""); head.title = "拖曳可移動，放開後會固定在那裡";
     head.append(el("", t ? t[0] : screen.title || "中文說明", "span"));
     const tog = el("", collapsed ? "展開" : "收合", "button");
     tog.onclick = () => { collapsed = !collapsed; draw(); layout(); save({ collapsed }); };
     // 翻譯面板開著時也能看戰績
     const hist = el("", "紀錄", "button"); hist.title = "看每場戰績";
     hist.onclick = openLog;
-    head.append(el("v", "v" + VERSION, "span"), hist, tog);
+    head.append(...(moved ? [homeButton()] : [el("v", "v" + VERSION, "span")]), hist, tog);
     const out = [head];
     if (!connected()) out.push(el("w", "套件已更新，請按 F5 重新整理，才會換成新版。"));
     if (t && t[1]) out.push(el("i", t[1]));
-    const words = screen.words || [];
-    if (words.length) {
+    const marks = screen.marks;
+    if (marks) {
       const box = el("i", "");
-      box.append(el("n", "強化過的字（越上面越賺）"));
-      for (const w of words) {
-        const line = el("w1", ""), top = el("w2", "");
-        top.append(el(w.prism ? "wn px" : "wn", w.word, "span"), el("wb", "+" + w.base, "span"));
-        line.append(top);
-        if (w.tags.length) line.append(el("wt", w.tags.join("・")));
-        if (w.prism) line.append(el("wp", "✦ " + FT_ROOM[w.word][1]));
-        box.append(line);
+      box.append(el("n", marks.length ? "單字上的縮圖" : "目前沒有強化過的單字"));
+      for (const k of marks) {
+        const [icon, en, zh, what] = FT_MARKS[k], line = el("k", ""), text = el("", "", "span");
+        text.append(el("kn", zh, "span"), el("e", en, "span"), el("kt", what));
+        line.append(el("ki", icon, "span"), text); box.append(line);
       }
+      if (marks.length) box.append(el("o", "滑過單字可以看詳細說明"));
       out.push(box);
-      const f = el("f", ""), b = el("", helpOpen ? "收起操作說明" : "顯示操作說明", "button");
-      b.onclick = () => { helpOpen = !helpOpen; draw(); };
-      f.append(b); out.push(f);
     }
+    const parts = [];
     for (const r of rows) {
-      if (r.note && words.length && !helpOpen) continue;
-      const box = el("i", "");
+      if (r.help && !helpOpen) continue;
+      const box = el(r === hover ? "i tip" : "i", "");
       if (r.name) {
         const n = el("n", r.d ? r.d[0] : r.name);
-        if (r.d) n.append(el("e", r.name, "span"));
+        if (r.d && !FT_IS_CARD(r.name)) n.append(el("e", r.name, "span"));
         box.append(n);
       }
       const manual = Object.hasOwn(FT_MANUAL, FT_NORM(r.name)) && (r.zh || r.d?.[1]);
       if (manual) box.append(el("", "【要手動】" + FT_MANUAL[FT_NORM(r.name)] + "。"));
       // 有完整譯文就用譯文；Details 模式的 augment 直接顯示詳細版
       if (r.d && r.d[1] && !(r.zh && (r.card || (r.details && Object.hasOwn(FT_DETAIL, FT_NORM(r.name)))))) box.append(el("", withFamily(r.d[1], r.desc)));
-      if (r.zh) box.append(el("m", withFamily(r.zh, r.desc)));
+      if (r.zh && FT_IS_CARD(r.name)) {
+        // 單字卡：強化一項一行，出現次數這類小數字併成一行
+        const small = /^(打錯 |這局出現|抽取權重 1×|強化欄位用了|用了 |來自單字包)/, lines = r.zh.split("\n"), main = lines.filter((x) => !small.test(x)), rest = lines.filter((x) => small.test(x));
+        if (main.length) box.append(el("m", main.join("\n")));
+        if (rest.length) box.append(el("o", rest.join("｜")));
+      } else if (r.zh) box.append(el("m", withFamily(r.zh, r.desc)));
       if (r.note) box.append(el("t", r.note));
       if (r.zh || r.full || (r.tip && r.d?.[1])) { /* 已有中文，不重複列原文 */ }
       else if (r.mt) box.append(el("m", "直翻：" + r.mt));
@@ -835,7 +844,12 @@
         a.target = "_blank"; a.rel = "noopener noreferrer";
         box.append(a);
       }
-      out.push(box);
+      if (r === hover) out.splice(1, 0, box); else if (r.help) parts.push(box); else out.splice(marks ? out.length - 1 : out.length, 0, box);
+    }
+    if (marks) {
+      const f = el("f", ""), b = el("", helpOpen ? "收起操作說明" : "顯示操作說明", "button");
+      b.onclick = () => { helpOpen = !helpOpen; draw(); layout(); };
+      f.append(b); out.push(f, ...parts);
     }
     if (screen.badges?.length) {
       const box = el("i", "");
@@ -866,8 +880,9 @@
       out.push(f);
     }
     panel.replaceChildren(...out);
-    const at = (screen.title || "") + rows.map((r) => r.name).join("|");
-    if (at !== shown) { shown = at; panel.scrollTop = 0; } // 換畫面才回到最上面
+    const at = (screen.title || "") + rows.filter((r) => r !== hover).map((r) => r.name).join("|");
+    if (at !== shown || (hover && hover.name + hover.desc !== tipShown)) panel.scrollTop = 0; // 換畫面、滑到新的字才回到最上面
+    shown = at; tipShown = hover ? hover.name + hover.desc : "";
   }
 
   // 點面板時不搶走遊戲的輸入焦點；標題列可拖曳
@@ -875,19 +890,19 @@
     e.preventDefault();
     if (!e.target.closest(".h") || e.target.closest("button")) return;
     const r = host.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-    dragging = true;
-    const move = (ev) => place(ev.clientX - dx, ev.clientY - dy);
+    // 手稍微抖一下不算拖曳
+    const move = (ev) => { if (dragging || Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 4) { dragging = true; place(ev.clientX - dx, ev.clientY - dy); } };
     const up = () => {
       removeEventListener("mousemove", move, true); removeEventListener("mouseup", up, true);
-      dragging = false;
-      if (pos) { save({ pos2: pos }); layout(); }
+      if (dragging) { dragging = false; save({ pos3: pos }); draw(); layout(); }
     };
     addEventListener("mousemove", move, true); addEventListener("mouseup", up, true);
   });
-  // 沒被拖曳過時自動找位置：右側放得下就放右側，否則停靠在底部，避免蓋住卡片
+  // 使用者拖過就固定在那裡，不再自動閃開；按「歸位」才交回自動找位置
   // 寬度跟著視窗縮放（270～360），高度永遠留在畫面內
   const baseWidth = () => Math.round(Math.max(270, Math.min(360, innerWidth * 0.19)) * (showLog ? 1.1 : 1));
   let pos = null; // 玩家拖曳過的位置
+  const MIN_H = 280; // 內容放不下時，面板至少這麼高，免得只看得到一兩行
   let sizes = [], sizeKey = "", spot = null, spotSig = "";
   // 畫面上不能擋到的東西：能點的權重最高，文字次之
   // 被上層視窗蓋住、已經按不到的東西不用避開
@@ -899,9 +914,10 @@
     return over ? !over.contains(n) : hard;
   }
   function obstacles() {
-    const out = [];
+    const out = [], hover = !!panel.querySelector(".tip");
+    // 滑過才出現的提示不算，不然面板會跟著滑鼠移動
     for (const n of document.querySelectorAll("button, select, input, a[href], summary, article, .choice-card, h1, h2, h3, p, strong, [role=status], canvas[role=img], span, b, div, dt, dd")) {
-      if (n === host) continue;
+      if (n === host || n.closest('[role="tooltip"]') || (hover && n.closest("#augmentShelf .pill-wrap.expanded"))) continue;
       // 一般文字（分數、標籤）只看最內層，而且按鈕裡的已經算過了
       if (/^(SPAN|B|DIV|DT|DD)$/.test(n.tagName) && !n.matches("[role], .choice-card") && (n.childElementCount || !n.textContent.trim() || n.closest("button, article, .choice-card"))) continue;
       if (!visible(n)) continue;
@@ -926,21 +942,23 @@
   }
   // 量出「直的」和「橫的」兩種版型需要多高，內容或視窗變了才重量
   function measure() {
-    const key = [last.length, last.slice(0, 400), innerWidth, innerHeight, collapsed].join("|");
+    const key = [baseKey, innerWidth, innerHeight].join("|");
     if (key === sizeKey) return;
     sizeKey = key; spot = null; sizes = [];
-    const keep = panel.scrollTop, limit = innerHeight - 24;
+    const keep = panel.scrollTop, limit = innerHeight - 24, tip = panel.querySelector(".tip");
+    if (tip) tip.hidden = true;
     const want = Math.min(baseWidth(), innerWidth - 24);
-    for (const [dock, w] of [[false, want], [false, 236], [true, Math.min(innerWidth - 24, 900)], [true, Math.min(innerWidth - 24, 800)], [true, Math.min(innerWidth - 24, 700)], [true, Math.min(innerWidth - 24, 600)]]) {
+    for (const [dock, w] of [[false, want], [true, Math.min(innerWidth - 24, 900)], [true, Math.min(innerWidth - 24, 800)], [true, Math.min(innerWidth - 24, 700)], [true, Math.min(innerWidth - 24, 600)]]) {
       if (collapsed && (dock || w !== want)) continue;
       panel.classList.toggle("dock", dock); panel.style.width = w + "px"; panel.style.maxHeight = "none";
       const full = panel.offsetHeight;
-      const less = (dock ? 2000 : 0) + (w === 236 ? 5000 : 0); // 優先用一般版型
-      for (const h of new Set([full, full * 0.94, full * 0.85, full * 0.75, full * 0.65, full * 0.55, 680, 640, 600, 560, 520, 480, 440, 400, 360, 320, 280, 240, 200, 170].map((x) => Math.round(Math.min(x, limit))))) {
-        if (h > full || h < Math.min(full, 130)) continue;
+      const less = dock ? 2000 : 0, min = Math.min(full, limit, dock ? 200 : MIN_H); // 優先用一般版型
+      for (const h of new Set([full, full * 0.94, full * 0.85, full * 0.75, full * 0.65, full * 0.55, 680, 640, 600, 560, 520, 480, 440, 400, 360, 320, MIN_H, 240, 200].map((x) => Math.round(Math.min(x, limit))))) {
+        if (h > full || h < min) continue;
         sizes.push({ dock, w, h, cost: less + (1 - h / full) * 34000 });
       }
     }
+    if (tip) tip.hidden = false;
     panel.scrollTop = keep;
   }
   const overlap = (list, x, y, w, h) => {
@@ -975,6 +993,15 @@
     }
     return best;
   }
+  // 滑過單字時多一段說明：位置不動，只往下長到碰到按鈕為止
+  function tipRoom(s) {
+    const tip = panel.querySelector(".tip"); if (!tip) return 0;
+    const end = Math.min(innerHeight - 12, ...obstacles().filter((o) => o[4] === 10 && o[0] < s.x + s.w && o[2] > s.x && o[1] >= s.y + s.h - 1).map((o) => o[1]));
+    // 也不要蓋到遊戲展開的 augment 小卡
+    const q = document.querySelector("#augmentShelf .pill-wrap.expanded .pill-panel")?.getBoundingClientRect();
+    const stop = q && q.left < s.x + s.w && q.right > s.x && q.top >= s.y + s.h - 1 ? Math.min(end, q.top - 6) : end;
+    return Math.max(0, Math.min(tip.offsetHeight, stop - s.y - s.h));
+  }
   // 量高度時會暫時取消高度限制，捲動位置會被歸零，所以排完版要放回去
   function layout() {
     const keep = panel.scrollTop;
@@ -983,24 +1010,12 @@
   }
   function arrange() {
     const st = host.style, want = Math.min(baseWidth(), innerWidth - 24);
-    if (moved) {
-      panel.classList.remove("dock"); panel.style.width = want + "px";
-      const box = (panel.hidden ? chip : panel).getBoundingClientRect();
-      const x = Math.max(8, Math.min(pos[0], innerWidth - box.width - 8)), y = Math.max(8, Math.min(pos[1], innerHeight - (panel.hidden || collapsed ? 48 : 180)));
+    if (moved && !panel.hidden) {
+      panel.classList.remove("dock"); panel.style.width = want + "px"; panel.style.maxHeight = "none";
+      const need = Math.min(panel.offsetHeight, MIN_H);
+      const x = Math.max(8, Math.min(pos[0], innerWidth - want - 8)), y = Math.max(8, Math.min(pos[1], innerHeight - need - 12));
       st.right = st.bottom = "auto"; st.left = x + "px"; st.top = y + "px";
-      panel.style.maxHeight = Math.max(120, innerHeight - y - 12) + "px";
-      // 拖曳過的位置蓋到按鈕時，先閃到自動位置；換到沒有擋住的畫面就回來
-      if (dragging || panel.hidden || !screen || showLog) return;
-      const hard = obstacles().filter((o) => o[4] === 10), r = panel.getBoundingClientRect();
-      const mine = overlap(hard, r.left, r.top, r.width, r.height);
-      if (!mine) return;
-      measure(); // 內容或視窗變了才會重量
-      const auto = findSpot();
-      if (auto && overlap(hard, auto.x, auto.y, auto.w, auto.h) < mine) {
-        spot = auto;
-        panel.classList.toggle("dock", auto.dock); panel.style.width = auto.w + "px"; panel.style.maxHeight = auto.h + "px";
-        st.left = auto.x + "px"; st.top = auto.y + "px";
-      } else { panel.classList.remove("dock"); panel.style.width = want + "px"; panel.style.maxHeight = Math.max(120, innerHeight - y - 12) + "px"; }
+      panel.style.maxHeight = innerHeight - y - 12 + "px";
       return;
     }
     st.bottom = "auto";
@@ -1009,7 +1024,7 @@
       spot = findSpot();
       if (spot) {
         panel.classList.toggle("dock", spot.dock);
-        panel.style.width = spot.w + "px"; panel.style.maxHeight = spot.h + "px";
+        panel.style.width = spot.w + "px"; panel.style.maxHeight = spot.h + tipRoom(spot) + "px";
         st.right = "auto"; st.left = spot.x + "px"; st.top = spot.y + "px";
         return;
       }
@@ -1020,10 +1035,12 @@
     st.right = "12px"; st.left = "auto"; st.top = top + "px";
   }
   function place(x, y) { moved = true; pos = [x, y]; layout(); }
-  // 標題列點兩下：回到自動位置
+  function goHome() { moved = false; pos = null; spot = null; sizeKey = ""; save({ pos3: null }); draw(); layout(); }
+  function homeButton() { const b = el("", "歸位", "button"); b.title = "回到自動位置"; b.onclick = goHome; return b; }
+  // 標題列點兩下也能歸位
   panel.addEventListener("dblclick", (e) => {
     if (!e.target.closest(".h") || e.target.closest("button")) return;
-    moved = false; pos = null; save({ pos2: null }); layout();
+    if (moved) goHome();
   });
 
   // ---------- 啟動 ----------
@@ -1043,11 +1060,11 @@
   new MutationObserver((list) => { if (list.some((m) => m.target !== host)) queue(); }).observe(document.documentElement, {
     childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "hidden", "aria-pressed", "aria-expanded", "class", "style", "inert", "aria-hidden"]
   });
-  chrome.storage?.local.get(["pos2", "collapsed", "missing", "runs", "current"]).then((s) => {
+  chrome.storage?.local.get(["pos3", "collapsed", "missing", "runs", "current"]).then((s) => {
     runs = joinFinal((s.runs || []).map(repair).filter((x, i, all) => !sameRun(all[i + 1], x))); // 去掉舊版重複記的
     current = s.current ? repair(s.current) : null; joinEndless(); logReady = true;
     for (const [k, v] of s.missing || []) if (!isWord(k, v) && !FT_LOOKUP(k, false, v) && !FT_TRANSLATE(k, v) && !FT_BADGE_HINT[FT_NORM(v).replace(/\.$/, "")]) missing.set(k, v); // 字典已補上的自動移除
-    if (s.pos2) place(...s.pos2); // 舊版存的位置不沿用，改版後畫面不一樣了
+    if (s.pos3) place(...s.pos3); // pos2 是會自動閃開時存的，不沿用
     collapsed = !!s.collapsed; draw();
   });
   // 有些畫面是用動畫淡入，不會觸發變更通知，所以固定補看一次
