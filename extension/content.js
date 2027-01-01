@@ -138,6 +138,20 @@
   // 滑鼠目前在哪張單字卡上（只記位置，不影響遊戲）
   let overCard = null;
   document.addEventListener("pointerover", (e) => { overCard = e.target.closest?.(".bank-card") || null; }, { capture: true, passive: true });
+  // 打字時滑鼠剛好停在 augment 上不算，動了滑鼠才算
+  let moveAt = 0, keyAt = -1;
+  document.addEventListener("pointermove", (e) => { if (e.movementX || e.movementY) moveAt = performance.now(); }, { capture: true, passive: true });
+  document.addEventListener("keydown", (e) => { if (e.key !== "Shift" && e.target.id === "typing") keyAt = performance.now(); }, { capture: true, passive: true });
+  // 下方已裝備的 augment：滑過時遊戲會展開說明小卡（不是 tooltip），收起來就不顯示
+  function readPill() {
+    const pill = moveAt > keyAt && document.querySelector("#augmentShelf .pill-wrap.expanded");
+    if (!pill || !visible(pill.querySelector(".pill-panel"))) return null;
+    const details = pill.classList.contains("compare-details");
+    const text = pill.querySelector(details ? ".augment-exact" : ".augment-brief")?.cloneNode(true);
+    text?.querySelector(".augment-example")?.remove();
+    const desc = clean(text?.textContent), name = clean(pill.querySelector(".pill-name")?.textContent);
+    return name && desc ? { name, desc, details, card: true, tip: true } : null;
+  }
 
   function readScreen() {
     dialogEl = null;
@@ -152,6 +166,7 @@
       const ink = !name && [overCard, document.activeElement].find((n) => n?.isConnected && n.matches(".foot-bank-pearl"))?.dataset.word;
       if (ink && Object.hasOwn(FT_ROOM, ink)) Object.assign(tipItem, { name: ink, room: true, full: true });
     }
+    else tipItem = readPill();
     const badges = readBadges();
     if (badges) return badges;
     const dialog = [...document.querySelectorAll('[role="dialog"], dialog[open]')].filter(visible).pop() || byHeading();
@@ -186,6 +201,16 @@
       const ps = [...dialog.querySelectorAll("p")].filter(visible).map(textOf).filter(Boolean);
       const daily = Object.hasOwn(FT_DAILY, FT_NORM(title));
       items.push({ name: title, desc: ps.join(" "), full: daily || /^(How to play|Settings|Contract (lost|won|kept)|Welcome back!)$/i.test(title) });
+      // 選單：照畫面上真的有的按鈕列，「回到哪裡」會隨進來的畫面改變
+      if (/^(Run menu|Paused|Before the shift)$/i.test(title)) {
+        const keys = [...dialog.querySelectorAll(".sheet-actions button")].filter(visible).map((b) => {
+          const t = b.cloneNode(true); t.querySelectorAll("kbd").forEach((k) => k.remove());
+          const en = clean(t.textContent).replace(/^[^A-Za-z]+/, ""), zh = FT_MENU[FT_NORM(en)];
+          return zh && en + "：" + zh;
+        }).filter(Boolean);
+        const known = FT_LOOKUP(title);
+        if (keys.length && known) Object.assign(items.at(-1), { badge: true, deck: [known[0], ""], note: known[1].split("\n").filter((x) => !x.includes("：")).concat(keys).join("\n") });
+      }
       // 訪客說的話
       const quote = ownTexts(dialog).map((t) => FT_QUOTE[FT_NORM(t.replace(/^“|”$/g, "")).replace(/\.$/, "")]).find(Boolean);
       if (quote) items.push({ name: "", desc: "", note: "「" + quote.replace(/。$/, "") + "」" });
@@ -203,10 +228,16 @@
     }
     // 圖鑑：說明選中的那個活墨字
     const plate = [...document.querySelectorAll("main article h2")].find(visible);
-    if (plate && Object.hasOwn(FT_ROOM, FT_NORM(textOf(plate)))) {
-      const art = plate.closest("article"), box = art.parentElement;
-      dialogEl = box;
-      return { title: "", items: [{ name: textOf(plate), desc: textOf(art.querySelector("p")), room: true, full: true }] };
+    if (plate) {
+      const art = plate.closest("article"), name = textOf(plate), desc = textOf(art.querySelector("p")), from = textOf(art.querySelector("small"));
+      const filed = Object.hasOwn(FT_ROOM, FT_NORM(name)), title = FT_PLATE_TITLE[FT_NORM(name)], note = FT_PLATE_TEXT(from) || "";
+      if (filed || title) {
+        dialogEl = art.parentElement;
+        if (filed) return { title: "", items: [{ name, desc, note, badge: true, deck: FT_LOOKUP(name, true, desc), full: true }] };
+        // 還沒收錄：只翻畫面上的提示，不說是哪個字
+        const zh = FT_PLATE_TEXT(desc);
+        return { title: "", items: [{ name, desc, badge: true, deck: zh && [title, zh], note, full: !!zh }] };
+      }
     }
     // 選打字機型號
     const model = [...document.querySelectorAll("h2")].find((h) => /^Choose your Flow Typer model$/.test(clean(h.textContent)) && visible(h));
@@ -233,7 +264,7 @@
       return { title: "Starting deck", items };
     }
     const market = readMarket();
-    if (market) return market;
+    if (market) { if (tipItem?.card) market.items.unshift(tipItem); return market; }
     const secret = [...document.querySelectorAll("h2")].find((h) => clean(h.textContent) .match(/^(Secret room|Night Market)$/));
     const box = secret && (secret.closest('section, [role="region"]') || secret.parentElement);
     // 看得到商店裡的按鈕，才算真的在密室
@@ -883,10 +914,10 @@
     return over ? !over.contains(n) : hard;
   }
   function obstacles() {
-    const out = [];
+    const out = [], hover = !!panel.querySelector(".tip");
     // 滑過才出現的提示不算，不然面板會跟著滑鼠移動
     for (const n of document.querySelectorAll("button, select, input, a[href], summary, article, .choice-card, h1, h2, h3, p, strong, [role=status], canvas[role=img], span, b, div, dt, dd")) {
-      if (n === host || n.closest('[role="tooltip"]')) continue;
+      if (n === host || n.closest('[role="tooltip"]') || (hover && n.closest("#augmentShelf .pill-wrap.expanded"))) continue;
       // 一般文字（分數、標籤）只看最內層，而且按鈕裡的已經算過了
       if (/^(SPAN|B|DIV|DT|DD)$/.test(n.tagName) && !n.matches("[role], .choice-card") && (n.childElementCount || !n.textContent.trim() || n.closest("button, article, .choice-card"))) continue;
       if (!visible(n)) continue;
@@ -966,7 +997,10 @@
   function tipRoom(s) {
     const tip = panel.querySelector(".tip"); if (!tip) return 0;
     const end = Math.min(innerHeight - 12, ...obstacles().filter((o) => o[4] === 10 && o[0] < s.x + s.w && o[2] > s.x && o[1] >= s.y + s.h - 1).map((o) => o[1]));
-    return Math.max(0, Math.min(tip.offsetHeight, end - s.y - s.h));
+    // 也不要蓋到遊戲展開的 augment 小卡
+    const q = document.querySelector("#augmentShelf .pill-wrap.expanded .pill-panel")?.getBoundingClientRect();
+    const stop = q && q.left < s.x + s.w && q.right > s.x && q.top >= s.y + s.h - 1 ? Math.min(end, q.top - 6) : end;
+    return Math.max(0, Math.min(tip.offsetHeight, stop - s.y - s.h));
   }
   // 量高度時會暫時取消高度限制，捲動位置會被歸零，所以排完版要放回去
   function layout() {
