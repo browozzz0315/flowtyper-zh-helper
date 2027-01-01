@@ -1263,3 +1263,13 @@ Object.assign(FT_DECK, { "original": ["原版", "從 6 個行業的 32 個字開
 }
 Object.assign(FT_BADGE, { "window shopping": ["只看不買", "一次 reroll 都沒用過（夜市也算），就打到最後一位訪客。"] });
 Object.assign(FT_QUOTE, { "pick a word. any word. now try to find it": "選一個字，隨便哪個都行。現在把它找出來。", "just testing the wiring. mind the sparks": "只是測一下線路，小心火花。" });
+
+// ---------- 2.5.1：更正多 10 倍的金額；行業連鎖改成重複的字也算 ----------
+Object.assign(FT_ROOM, {
+  "bloom": ["綻放", "每天一次，bloom 所屬行業的每個字基本價 +10，整場累積。"],
+  "sourdough": ["酸種麵團", "隨機讓一個餐館字基本價 +10，整場有效，還能再傳給別的字。"],
+  "infinity": ["無限", "基本價從 10 開始，每打一次就翻倍，最多帶 320 到隔天。"]
+});
+FT_DICT["industry"][1] = "單字的分類（以前叫家族）。連續打同行業的字有額外收入，重複的字也算。";
+FT_DICT["industry bonus"][1] = "連續打完同行業的字就加分，連越多字加越多，重複的字也算。";
+FT_SENTENCES.unshift([/^Repeats count\.$/, "重複的字也算。"], [/^Print two words from this industry in a row for a bonus\.$/, "連續打兩個這個行業的字就有獎勵。"]);
