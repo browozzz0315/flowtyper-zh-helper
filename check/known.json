@@ -1,5 +1,5 @@
 {
- "build": "c00e5209fe69ad3a",
+ "build": "e9916f3401107fda",
  "items": {
   "AUGMENT_COPY / Acrostic": "ca95c0b830",
   "AUGMENT_COPY / Alliteration": "3d51c8cc37",
@@ -202,8 +202,8 @@
   "MECHANICS / Duplicate": "d8ea06f76b",
   "MECHANICS / First reroll mark": "b6068e9cfd",
   "MECHANICS / Industry Frequency": "0ec3560a28",
-  "MECHANICS / Industry bonus": "ffd30cf8e8",
-  "MECHANICS / Industry": "3290b48c6b",
+  "MECHANICS / Industry bonus": "c858f152db",
+  "MECHANICS / Industry": "b58e58254e",
   "MECHANICS / Initials": "5f14a95009",
   "MECHANICS / Linked words": "d23eb94a05",
   "MECHANICS / Overlap": "a8c2430d54",
