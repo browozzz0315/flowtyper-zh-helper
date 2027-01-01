@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Flow Typer 中文小幫手",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "Unofficial Traditional Chinese helper for flowtyper.io. 非官方中文說明面板，只讀取畫面文字，不更動遊戲。",
   "permissions": ["storage"],
   "content_scripts": [

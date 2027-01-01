@@ -841,7 +841,7 @@ FT_SENTENCES.unshift(
   [/^Its first clean copy adds \+([\d.]+)× mult to later words that day\.$/, "每天第一次無錯打完，當天之後的字都 +$1×。"],
   [/^Give an ordinary word a Living Ink effect once per day\.$/, "讓一個普通字每天發動一次活墨字的效果。"],
   [/^Retry this day after your upgrade\.$/, "選完強化後，重新挑戰這一天。"],
-  [/^You finished \$([\d,]+) below target\.$/, "離目標還差 $1。"], [/^No lives left\.$/, "沒有命了。"],
+  [/^You finished \$([\d,]+) below target\.$/, "離目標還差 $$1。"], [/^No lives left\.$/, "沒有命了。"],
   [/^Start with (\d+) words from (\d+) industries and (\d+) rerolls\.$/, "從 $2 個行業的 $1 個字和 $3 次 reroll 開始。"],
   [/^Standard rules\.$/, "標準規則。"]
 );
@@ -1181,3 +1181,85 @@ FT_CARD_PARTS.unshift(
 FT_DICT["well worn"][1] = "選定的字每次無錯打完，基本價就 +20，整場累積。";
 FT_DICT["compound word"][1] = "選定的字每次無錯打完，連擊算 2 下。";
 FT_DICT["inkwell"][1] = "選一個字，每次無錯打完，當天之後的字都 +0.20×。越早出現越賺。";
+
+// ---------- 2.5.1：2026-12-31 遊戲改版 ----------
+Object.assign(FT_DICT, {
+  "hot lead": ["熱鉛", "連擊每 8 下，接下來 3 秒倍率變兩倍。"],
+  "gold rush": ["淘金熱", "無錯打完 Premium 字後的 2 秒內，每個字基本價 +80。"],
+  "carbon roll": ["複寫紙捲", "同一個字當天無錯重複打，依序付 2、3、4 倍。"],
+  "relay": ["接力", "綁定的字無錯打完，基本價會帶給下一個綁定的字。"],
+  "graveyard shift": ["大夜班", "鈴響後可以繼續打，直到第一次打錯，或被幽靈追上。"],
+  "sleight of hand": ["戲法", "特別訪客：開場和達標一半時，會把你的字重新洗牌。固定開場和綁定都會失效，照游標那個字打就好。"],
+  "short circuit": ["短路", "特別訪客：每打 3 個字，火花就弄壞前面的一個字，那個字不給錢，也不會斷連擊。"],
+  "standard rules": ["標準規則", ""], "no refunds": ["概不退款", ""], "bigger orders": ["更大的訂單", ""], "repeat business": ["回頭客", ""],
+  "dog-eared": ["摺角", "讓 4 個字獲得「越用越強」：每次無錯打完，基本價 +20。"],
+  "gold edition": ["黃金版", "最多 6 個字變成 Premium。"], "gold leaf": ["金箔", "最多 4 個字變成 Premium。"],
+  "heavy rotation": ["強力輪播", "有 6 次提高出現率的機會，同一個字最多疊到 5×。"],
+  "margin marks": ["頁邊註記", "讓 3 個字同時獲得「越用越強」和「複合字」。"],
+  "reading list": ["閱讀清單", "選一個字，每天固定讓它拿到指定詛咒的第一個標記。"],
+  "spotlight": ["聚光燈", "讓 2 個字變成 Premium，出現率至少 3×。"],
+  "stepping stones": ["踏腳石", "讓 4 個字獲得「複合字」：每次無錯打完，連擊算 2 下。"],
+  "syndication": ["聯播", "讓 4 個字的出現率至少 3×。"]
+});
+Object.assign(FT_DETAIL, {
+  "hot lead": "連擊跨過 8、16、24… 的那個字起，{0} 秒內單字倍率變兩倍。複合字能更快達到。",
+  "gold rush": "無錯打完 Premium 字，就開始（或重新計算）{0} 秒。這段時間的字在乘倍率前基本價 +{1}，本來就是 Premium 的也有。",
+  "carbon roll": "計算每個字當天無錯打完的次數，每重複一次就多付一份，最多共四份。多付的用同樣倍率，但不會觸發強化。",
+  "relay": "綁定的字每次無錯打完，會把整個基本價加到下一個無錯的字（乘倍率前）。第三個字會拿到前兩個的。",
+  "graveyard shift": "打錯或被追上，這天就結束。鈴響 {0} 秒後，幽靈從後面 {1} 個字母處以 {2} WPM 出發，每秒再快 {3} WPM。有「最後一行」時多領先 {4} 個字母。",
+  "unbound": "Premium、越用越強、複合字、粗體、墨水瓶都可以無限疊加。就算賣掉無限裝訂，已疊的強化也會保留。",
+  "dog-eared": "每次無錯打完，那個字的基本價 +{0}，整場累積。",
+  "gold edition": "最多 {0} 個字變成 Premium，每個在乘倍率前基本價 +{L}。", "gold leaf": "最多 {0} 個字變成 Premium，每個在乘倍率前基本價 +{L}。",
+  "heavy rotation": "有 {0} 次機會，每次讓一個字的出現率 +1×。可以重複選同一個字，最多疊到 5×；3× 以上會重複出現。",
+  "last line": "鈴響後可以繼續打，訪客戰也行。第一次失誤，或打完第三個無錯的字就結束。有「大夜班」時，改成多領先 {0} 個字母。",
+  "margin marks": "每次無錯打完，基本價 +{0}，連擊算 {1} 下。每個字會用掉兩格強化欄位。",
+  "reading list": "讓一個字獲得「指定閱讀」，每天第一個可用的指定詛咒標記會保留給它。",
+  "spotlight": "基本價 +{0}，出現率至少 {1}×。每個字會用掉兩格強化欄位。",
+  "stepping stones": "每次無錯打完，連擊算 {0} 下。",
+  "syndication": "出現率至少提高到 {0}×，重洗前就能重複出現。"
+});
+Object.assign(FT_DECK, { "original": ["原版", "從 6 個行業的 32 個字開始。"], "night owl": ["夜貓子", "一開始有 2 個隨機活墨字。型錄強化從 2 個選項挑，夜市多一張活墨字可選。"] });
+{
+  const who = (x) => x === "one word" ? "1 個字" : `最多 ${x.match(/\d+/)[0]} 個字`, W = "(one word|up to \\d+ words)";
+  const s = (t) => new RegExp("^" + t + "\\.$");
+  FT_SENTENCES.unshift(
+    // 難度
+    [s("Standard rules"), "標準規則。"], [s("(\\d+) lives and (\\d+) rerolls"), "$1 條命和 $2 次 reroll。"],
+    [s("No Refunds"), "概不退款："], [s("Submit a wrong word and it pays \\$0"), "交出打錯的字，一毛錢都拿不到。"], [s("Fix it before Space to get paid"), "按空白鍵前改正就有錢。"],
+    [s("Cleared"), "已經過關。"], [s("Beat (.+) ([IVX]+) to unlock ([IVX]+)"), (m) => `用${FT_DECK[FT_NORM(m[1])]?.[0] || m[1]}打贏難度 ${m[2]}，就能解鎖難度 ${m[3]}。`],
+    [/^Best streak · (\d+) clean words? (\d+) phrase bonus(?:es)?(?: · (\d+) manual banks)? · (\d+\/\d+) regular targets(?: · Best run \$([\d,]+))?\.$/, (m) => `最長連擊 ${m[1]} 個字，連鎖獎勵 ${m[2]} 次${m[3] ? `，領出 ${m[3]} 次` : ""}，一般日過關 ${m[4]}${m[5] ? `，最佳紀錄 $${m[5]}` : ""}。`],
+    [s("Bigger Orders"), "更大的訂單："], [s("Day targets \\+(\\d+)%"), "每天目標 +$1%，"], [s("Visit targets \\+(\\d+)%"), "訪客目標 +$1%。"],
+    [s("Overlap"), "疊加："], [s("Compatible mods can share a word from the start"), "從一開始，同一個字就可能有好幾種難度標記。"],
+    [s("Repeat Business"), "回頭客："], [s("Every visitor you beat adds a small rule to Day 3 of all later blocks"), "每打贏一位訪客，之後每一區的第 3 天都會多一條小規則。"],
+    [s("Start with 32 words from (\\d+) industries"), "從 $1 個行業的 32 個字開始。"], [s("Choose from (\\d+) catalogue upgrades and (\\d+) Night Market plates"), "型錄強化有 $1 個選項，夜市有 $2 張活墨字可選。"],
+    // 強化卡
+    [s("Spend (\\d+) draw boosts? \\(\\+1× each\\)"), "有 $1 次提高出現率的機會，每次 +1×。"], [s("Pick again to stack up to (\\d+)×"), "可以重複選同一個字，最多疊到 $1×。"],
+    [s("At (\\d+)×, a word can repeat before the catalogue reshuffles"), "到 $1× 時，型錄重洗前就能重複出現。"],
+    [s("Spend (\\d+) draw boosts"), "有 $1 次提高出現率的機會。"], [s("Stack up to (\\d+)× per word"), "同一個字最多疊到 $1×。"],
+    [s("Each clean copy adds \\$(\\d+) to (?:its|that word’s) (?:base )?price(?: for the run)?"), "每次無錯打完，基本價 +$1，整場累積。"],
+    [s("Each clean copy raises (?:its|this word’s) base price by \\$(\\d+) for the run"), "每次無錯打完，基本價 +$1，整場累積。"],
+    [s("Each clean copy adds (\\d+) to your streak"), "每次無錯打完，連擊算 $1 下。"], [s("Each clean copy counts twice toward your streak"), "每次無錯打完，連擊算 2 下。"],
+    [s("Each clean copy of this word advances your streak by two"), "每次無錯打完這個字，連擊算 2 下。"],
+    [s("Each clean copy adds \\+?([\\d.]+)× mult to later words that day"), "每次無錯打完，當天之後的字都 +$1×。"],
+    [s("Apply (Well Worn|Premium|Compound Word|Well Worn and Compound Word) to (?:up to )?(\\d+) words"), (m) => `讓 ${m[2]} 個字獲得${m[1].split(" and ").map((x) => `「${FT_LOOKUP(x)?.[0] || x}」`).join("和")}。`],
+    [s("Give (\\d+) words Premium and (\\d+)× draw weight"), "讓 $1 個字變成 Premium，出現率至少 $2×。"], [s("Give (\\d+) words (\\d+)× draw weight"), "讓 $1 個字的出現率至少 $2×。"],
+    [s("Assign the first (.+) mark to a word"), (m) => `選一個字，固定拿到第一個「${FT_LOOKUP(m[1])?.[0] || m[1]}」標記。`],
+    [s("Stack upgrades on a word without an edit limit"), "同一個字可以無限疊強化。"],
+    // 新 Augment
+    [s("Every (\\d+) streak steps, double your mult for (\\d+)s"), "連擊每 $1 下，接下來 $2 秒倍率變兩倍。"],
+    [s("After a clean Premium word, add \\$(\\d+) base per word for (\\d+)s"), "無錯打完 Premium 字後，$2 秒內每個字基本價 +$1。"],
+    [s("Clean repeats pay 2×, then 3×, then 4×"), "同一個字當天無錯重複打，依序付 2、3、4 倍。"],
+    [s("Clean linked words carry their base price into the next link"), "綁定的字無錯打完，基本價會帶給下一個綁定的字。"],
+    [s("Type up to (\\d+) more clean words after the timer runs out"), "時間到後，還能再打最多 $1 個無錯的字。"],
+    [s("Type past the bell"), "鈴響後可以繼續打。"], [s("Stop at your first typo or when the ghost catches you"), "第一次打錯，或被幽靈追上就結束。"],
+    // 訪客
+    [s("I shuffle your words at the start and halfway to target"), "開場和達標一半時，會把你的字重新洗牌。"], [s("Pins and links won’t hold their places"), "固定開場和綁定的位置都會失效。"],
+    [s("Assigned Reading also loses its spot"), "指定閱讀的位置也會失效。"], [s("Draw weights still count"), "出現率仍然有效。"], [s("The clock pauses for the shuffle"), "洗牌時會暫停計時。"], [s("Keep typing the word at the caret"), "照游標那個字繼續打就好。"],
+    [s("Every (\\d+) prints, a spark zaps a word ahead"), "每打 $1 個字，火花會弄壞前面的一個字。"], [s("Watch the gap close"), "它會越來越近。"],
+    [s("The next word stays put"), "下一個字不受影響。"], [s("The zapped copy pays nothing and costs no streak"), "被電到的字不給錢，也不會斷連擊。"], [s("Your catalogue is safe"), "型錄裡的字不會消失。"],
+    // 教學
+    [s("Print the bracketed words in order"), "依序打出括號框住的字。"], [s("Print them in order for an increasing bonus"), "依序打完，獎勵會越來越多。"], [s("The first reroll is earned at (\\d+%) of the day’s target"), (m) => `達到當天目標的 ${m[1]}，就能拿到第一次 reroll。`]
+  );
+}
+Object.assign(FT_BADGE, { "window shopping": ["只看不買", "一次 reroll 都沒用過（夜市也算），就打到最後一位訪客。"] });
+Object.assign(FT_QUOTE, { "pick a word. any word. now try to find it": "選一個字，隨便哪個都行。現在把它找出來。", "just testing the wiring. mind the sparks": "只是測一下線路，小心火花。" });
