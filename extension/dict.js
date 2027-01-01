@@ -1273,3 +1273,32 @@ Object.assign(FT_ROOM, {
 FT_DICT["industry"][1] = "單字的分類（以前叫家族）。連續打同行業的字有額外收入，重複的字也算。";
 FT_DICT["industry bonus"][1] = "連續打完同行業的字就加分，連越多字加越多，重複的字也算。";
 FT_SENTENCES.unshift([/^Repeats count\.$/, "重複的字也算。"], [/^Print two words from this industry in a row for a bonus\.$/, "連續打兩個這個行業的字就有獎勵。"]);
+
+// 圖鑑（Archive）：還沒收錄的格子只翻畫面上的提示，用原文對照，不能寫出是哪個字
+const FT_PLATE = Object.fromEntries(Object.entries({
+  "Something pulls the right words closer.": "有東西會把對的字拉近。", "That sounds familiar. Again.": "聽起來好耳熟。又來了。", "Weather a few mistakes.": "撐過幾次失誤。", "Look for a little gold.": "找找看哪裡有一點金色。",
+  "Give the garden room to grow.": "給花園一點成長的空間。", "Some victories are a little too close.": "有些勝利贏得有點驚險。", "Give up something valuable.": "放棄一樣有價值的東西。", "Try your luck at the Night Market.": "到夜市試試手氣。",
+  "Make a little room.": "騰出一點空間。", "Keep the line going.": "讓這一串繼續下去。", "Give it a little time.": "給它一點時間。", "Gold attracts gold.": "金子會吸引金子。",
+  "Some things only grow in a crowded garden.": "有些東西只在擁擠的花園裡生長。", "There’s always one more letter.": "總是還有下一個字母。", "New orders take after the old ones.": "新訂單會像舊訂單。", "Good things come to those who wait.": "好事會留給願意等的人。",
+  "Even an ending can be a beginning.": "結束也可以是開始。", "Three rules. One word.": "三條規則，一個字。", "Mistakes can pay.": "犯錯也能賺錢。", "Every industry has a part to play.": "每個行業都有自己的角色。",
+  "Give each augment a voice.": "讓每個 Augment 都發聲。", "Dig down to the bare essentials.": "往下挖，只留最基本的。", "Better together.": "在一起更好。", "Finish the line.": "把這一行完成。", "Build a streak, lose it, then keep going.": "累積連擊，斷掉，然後繼續打。",
+  "Look for a passage crowded with marks.": "找一段擠滿標記的文字。", "Something useful left on the cutting floor.": "被剪掉的東西裡，還有能用的。", "Start with a well stocked kitchen.": "從食材充足的廚房開始。", "Fill every slot.": "把每一格都填滿。",
+  "Again. And again. And again.": "再一次，再一次，再一次。", "Leave a little time on the clock.": "讓時鐘留下一點時間。", "Closer than it looked.": "比看起來還驚險。", "Four colors in one line.": "一行裡有四種顏色。", "One Living Ink word leads to another.": "一個活墨字會帶出另一個。",
+  "Type the Living Ink word correctly to file its plate.": "把那個活墨字正確打出來，就會收進圖鑑。", "Available at the Night Market.": "夜市買得到。",
+  "Every Living Ink plate is filed.": "所有活墨字都收齊了。", "Print a Living Ink word to file its plate here.": "打出活墨字，就會收進這裡。",
+  "In your next starting catalogue.": "下一場的起始型錄就會有它。", "The district clerk owed Old Man Cobb a favor.": "區公所的職員欠 Cobb 老頭一個人情。", "Reclaimed from a customer order.": "從客人的訂單裡回收來的。",
+  "Graft Premium toast. Add bagel later and it gets Premium too. Both serve Diners.": "例子：嫁接有 Premium 的 toast，之後加入 bagel，它也會有 Premium，因為兩個都是餐館字。"
+}).map(([k, v]) => [FT_PLATE_KEY(k), v]));
+function FT_PLATE_KEY(t) { return t.toLowerCase().replace(/'/g, "’").replace(/\s+/g, " ").trim(); }
+const FT_PLATE_TEXT = (t) => {
+  const ivy = t.match(/^Ivy → grass\. The next day, Ivy.s bonus grows from \+\$(\d+) to \+\$(\d+) and grass gets \+\$(\d+)\.$/);
+  return ivy ? `例子：打 ivy 再打 grass，隔天 ivy 的加成從 +${ivy[1]} 變成 +${ivy[2]}，grass 也會 +${ivy[3]}。` : FT_PLATE[FT_PLATE_KEY(t)];
+};
+const FT_PLATE_TITLE = { "unprinted": "還沒收錄", "no plates yet": "還沒有收藏", "case complete": "全部收齊" };
+
+// 選單按鈕：畫面上有哪個才列哪個
+const FT_MENU = {
+  "resume": "繼續", "back to word choices": "回去選單字強化", "back to augments": "回去選 Augment", "back to word edit": "回去挑單字", "back to mods": "回去選難度詛咒",
+  "back to mod": "回到難度詛咒說明", "back to practice": "回去練習", "back to visit": "回到訪客介紹", "back to results": "回到結算", "back to typing": "回去打字", "back to night market": "回到夜市", "back to shutter": "回到夜市門口", "back": "返回",
+  "try another mod": "換一個難度詛咒練習", "catalogue": "看型錄", "restart run": "整場重來", "restart day": "這天重來", "restart tutorial": "教學重來", "leave run for hub": "放棄這場，回首頁"
+};
